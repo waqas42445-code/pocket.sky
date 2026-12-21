@@ -1,0 +1,6 @@
+{
+  "appId": "com.example.swissweather",
+  "appName": "Swiss Weather",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}

@@ -1,0 +1,504 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LISBON — Minimalist 3D Weather</title>
+  <!-- Google Fonts for ultra-condensed brutalist numerals & clean Swiss sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;600;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    :root {
+      --bg-matte: #EAEAEA;
+      --accent-red: #FF1F1F;
+      --ink-charcoal: #1A1A1A;
+      --ink-muted: #8E8E8E;
+      --shadow-soft: rgba(0, 0, 0, 0.14);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      background-color: #DCDCDC;
+      font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--ink-charcoal);
+      overflow: hidden;
+    }
+
+    /* Desktop presentation frame vs Full viewport mobile */
+    .app-viewport {
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .weather-shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 440px;
+      max-height: 920px;
+      background-color: var(--bg-matte);
+      background-image:
+        radial-gradient(circle at 50% 18%, rgba(255, 255, 255, 0.65) 0%, rgba(234, 234, 234, 0) 58%),
+        linear-gradient(180deg, #EDEDED 0%, #E6E6E6 100%);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 1.5rem 1.25rem 1.35rem;
+    }
+
+    @media (min-width: 500px) and (min-height: 760px) {
+      .weather-shell {
+        border-radius: 36px;
+        height: 92vh;
+        box-shadow:
+          0 35px 80px -20px rgba(0, 0, 0, 0.28),
+          0 12px 24px -10px rgba(0, 0, 0, 0.12),
+          inset 0 1px 1px rgba(255, 255, 255, 0.9);
+      }
+    }
+
+    /* Subtle tactile paper grain overlay via inline SVG noise */
+    .grain-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 40;
+      opacity: 0.22;
+      mix-blend-mode: multiply;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+    }
+
+    /* Embossed / Neumorphic Circular Settings Button */
+    .settings-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 9999px;
+      background: linear-gradient(145deg, #F3F3F3, #DFDFDF);
+      box-shadow:
+        4px 4px 10px rgba(0, 0, 0, 0.12),
+        -3px -3px 8px rgba(255, 255, 255, 0.9),
+        inset 0 0 0 1.5px rgba(255, 255, 255, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+      cursor: pointer;
+    }
+
+    .settings-btn:hover {
+      transform: scale(1.05);
+    }
+
+    .settings-btn:active {
+      transform: scale(0.95);
+      box-shadow:
+        inset 3px 3px 7px rgba(0, 0, 0, 0.14),
+        inset -2px -2px 5px rgba(255, 255, 255, 0.8);
+    }
+
+    /* Condensed Brutalist Font Class */
+    .font-condensed {
+      font-family: 'Antonio', sans-serif;
+    }
+
+    /* Ambient 3D floating animations */
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) translateX(0px); }
+      50% { transform: translateY(-6px) translateX(2px); }
+    }
+
+    @keyframes floatCloudLeft {
+      0%, 100% { transform: translate(0px, 0px); }
+      50% { transform: translate(-4px, 3px); }
+    }
+
+    @keyframes floatCloudRight {
+      0%, 100% { transform: translate(0px, 0px); }
+      50% { transform: translate(5px, -3px); }
+    }
+
+    @keyframes rainFall {
+      0% { transform: translateY(-4px); opacity: 0; }
+      35% { opacity: 0.9; }
+      100% { transform: translateY(22px); opacity: 0; }
+    }
+
+    @keyframes lightningPulse {
+      0%, 88%, 100% { opacity: 0.95; filter: drop-shadow(0 0 6px rgba(255, 214, 0, 0.4)); }
+      91% { opacity: 0.2; }
+      94% { opacity: 1; filter: drop-shadow(0 0 14px rgba(255, 214, 0, 0.95)); }
+    }
+
+    .anim-sun {
+      animation: floatSlow 6.5s ease-in-out infinite;
+    }
+
+    .anim-cloud-l {
+      animation: floatCloudLeft 5.8s ease-in-out infinite;
+    }
+
+    .anim-cloud-r {
+      animation: floatCloudRight 6.2s ease-in-out infinite;
+    }
+
+    .anim-rain-1 { animation: rainFall 1.3s linear infinite; }
+    .anim-rain-2 { animation: rainFall 1.3s linear 0.35s infinite; }
+    .anim-rain-3 { animation: rainFall 1.3s linear 0.7s infinite; }
+    .anim-rain-4 { animation: rainFall 1.3s linear 1.0s infinite; }
+    .anim-bolt   { animation: lightningPulse 3.6s ease-in-out infinite; }
+
+    /* Giant Chiseled / Beveled 3D Temperature Numerals */
+    .temp-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      flex: 1;
+      min-height: 220px;
+      user-select: none;
+    }
+
+    .temp-svg {
+      width: 100%;
+      height: 100%;
+      max-height: 360px;
+      overflow: visible;
+    }
+
+    /* Forecast strip styling */
+    .forecast-day {
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, opacity 0.2s ease;
+      border-radius: 10px;
+      padding: 6px 2px;
+      cursor: pointer;
+    }
+
+    .forecast-day:hover {
+      background-color: rgba(0, 0, 0, 0.045);
+    }
+
+    .forecast-day.active {
+      background-color: rgba(255, 255, 255, 0.65);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06), inset 0 0 0 1px rgba(26, 26, 26, 0.08);
+    }
+
+    /* Custom Scrollbar for modal city list */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Modal transition */
+    .modal-backdrop {
+      transition: opacity 0.22s ease;
+    }
+    .modal-card {
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-viewport">
+    <main class="weather-shell" id="appShell">
+      <!-- Subtle tactile paper grain overlay -->
+      <div class="grain-overlay" aria-hidden="true"></div>
+
+      <!-- 1. HEADER BAR -->
+      <header class="relative z-20 flex items-center justify-center w-full pt-1">
+        <button
+          id="cityHeaderBtn"
+          type="button"
+          class="font-condensed text-[15px] tracking-[0.22em] font-semibold uppercase text-[#1A1A1A] hover:opacity-70 transition-opacity cursor-pointer"
+          title="Change city"
+        >
+          LISBON
+        </button>
+
+        <button
+          id="openSettingsBtn"
+          type="button"
+          class="settings-btn absolute right-0 top-1/2 -translate-y-1/2"
+          aria-label="Open settings"
+        >
+          <!-- Minimalist hexagon nut/gear icon -->
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 3.2L19.6 7.6V16.4L12 20.8L4.4 16.4V7.6L12 3.2Z" fill="#7D7D7D" stroke="#666666" stroke-width="1" stroke-linejoin="round" />
+            <circle cx="12" cy="12" r="3" fill="#EAEAEA" />
+          </svg>
+        </button>
+      </header>
+
+      <!-- 2. HERO WEATHER GRAPHIC (Upper Center) -->
+      <section class="relative z-20 flex items-center justify-center w-full mt-2" style="height: 29%; min-height: 175px;">
+        <div id="heroGraphic" class="w-full h-full flex items-center justify-center">
+          <!-- Injected dynamically via JS -->
+        </div>
+      </section>
+
+      <!-- 3. GIANT 3D CHISELED TEMPERATURE DISPLAY (Center) -->
+      <section class="temp-stage z-10 my-1">
+        <svg id="tempSvg" class="temp-svg" viewBox="0 0 360 320" preserveAspectRatio="xMidYMid meet" aria-label="Current temperature">
+          <defs>
+            <!-- Soft directional shadow cast onto the matte paper -->
+            <filter id="tempDropShadow" x="-25%" y="-20%" width="150%" height="150%">
+              <feDropShadow dx="10" dy="16" stdDeviation="10" flood-color="#000000" flood-opacity="0.16" />
+              <feDropShadow dx="2" dy="4" stdDeviation="3" flood-color="#000000" flood-opacity="0.12" />
+            </filter>
+
+            <!-- Surface grain inside the matte charcoal numerals -->
+            <filter id="charcoalGrain" x="0%" y="0%" width="100%" height="100%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" result="noise" />
+              <feColorMatrix type="matrix" values="
+                1 0 0 0 0
+                0 1 0 0 0
+                0 0 1 0 0
+                0 0 0 0.08 0" in="noise" result="grainAlpha" />
+              <feComposite in="grainAlpha" in2="SourceGraphic" operator="atop" />
+            </filter>
+
+            <!-- Main vertical metallic-matte charcoal gradient with red ambient bounce at the top -->
+            <linearGradient id="charcoalFace" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#2D2D2D" />
+              <stop offset="32%" stop-color="#1E1E1E" />
+              <stop offset="70%" stop-color="#161616" />
+              <stop offset="100%" stop-color="#232323" />
+            </linearGradient>
+
+            <!-- Chiseled bevel stroke gradient -->
+            <linearGradient id="bevelEdge" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#4A4A4A" />
+              <stop offset="35%" stop-color="#2E2E2E" />
+              <stop offset="70%" stop-color="#0B0B0B" />
+              <stop offset="100%" stop-color="#383838" />
+            </linearGradient>
+
+            <!-- Red ambient light reflection from the hero sun onto the top edges -->
+            <radialGradient id="redBounceGrad" cx="50%" cy="6%" r="52%" fx="50%" fy="2%">
+              <stop offset="0%" stop-color="#FF2828" stop-opacity="0.92" />
+              <stop offset="28%" stop-color="#FF1F1F" stop-opacity="0.45" />
+              <stop offset="65%" stop-color="#FF1F1F" stop-opacity="0.06" />
+              <stop offset="100%" stop-color="#FF1F1F" stop-opacity="0" />
+            </radialGradient>
+
+            <!-- Clipped mask for the red bounce light so it only hugs the numerals -->
+            <clipPath id="tempTextClip">
+              <text
+                id="tempClipText"
+                x="180"
+                y="282"
+                text-anchor="middle"
+                font-family="Antonio, sans-serif"
+                font-weight="700"
+                font-size="305"
+                letter-spacing="-6"
+              >19</text>
+            </clipPath>
+          </defs>
+
+          <!-- Extruded 3D rear thickness layers (back to front) -->
+          <g filter="url(#tempDropShadow)">
+            <text
+              id="tempBackLayer"
+              x="187"
+              y="289"
+              text-anchor="middle"
+              font-family="Antonio, sans-serif"
+              font-weight="700"
+              font-size="305"
+              letter-spacing="-6"
+              fill="#0E0E0E"
+            >19</text>
+            <text
+              id="tempMidLayer"
+              x="183.5"
+              y="285.5"
+              text-anchor="middle"
+              font-family="Antonio, sans-serif"
+              font-weight="700"
+              font-size="305"
+              letter-spacing="-6"
+              fill="#191919"
+            >19</text>
+
+            <!-- Main front face with chiseled bevel stroke -->
+            <text
+              id="tempMainLayer"
+              x="180"
+              y="282"
+              text-anchor="middle"
+              font-family="Antonio, sans-serif"
+              font-weight="700"
+              font-size="305"
+              letter-spacing="-6"
+              fill="url(#charcoalFace)"
+              stroke="url(#bevelEdge)"
+              stroke-width="6"
+              stroke-linejoin="round"
+            >19</text>
+
+            <!-- Inner crisp highlight ridge to evoke sculpted brutalist 3D geometry -->
+            <text
+              id="tempRidgeLayer"
+              x="179"
+              y="281"
+              text-anchor="middle"
+              font-family="Antonio, sans-serif"
+              font-weight="700"
+              font-size="305"
+              letter-spacing="-6"
+              fill="none"
+              stroke="rgba(255,255,255,0.12)"
+              stroke-width="1.5"
+              stroke-linejoin="round"
+            >19</text>
+          </g>
+
+          <!-- Ambient red sun light bouncing onto the upper bevel of the numerals -->
+          <g id="tempRedGlowGroup" clip-path="url(#tempTextClip)">
+            <rect x="0" y="-10" width="360" height="175" fill="url(#redBounceGrad)" style="mix-blend-mode: screen;" />
+          </g>
+        </svg>
+      </section>
+
+      <!-- 4. CONDITION LABEL -->
+      <div class="relative z-20 text-center -mt-2 mb-4">
+        <p id="conditionLabel" class="text-[22px] font-bold tracking-[-0.02em] text-[#1A1A1A]">
+          Partly Cloudy
+        </p>
+        <p id="previewBadge" class="text-[10px] uppercase tracking-[0.2em] text-[#FF1F1F] font-semibold mt-0.5 hidden">
+          Preview Mode
+        </p>
+      </div>
+
+      <!-- 5. 8-DAY FORECAST ROW (Bottom) -->
+      <footer class="relative z-20 w-full pt-2 pb-1">
+        <div class="flex items-stretch justify-between gap-0.5">
+          <div id="forecastRow" class="grid grid-cols-8 gap-0.5 flex-1">
+            <!-- 8 forecast columns injected dynamically -->
+          </div>
+          <!-- Vertical 4-dot indicator on far right edge -->
+          <div class="flex flex-col items-center justify-center gap-1.5 pl-1.5 pr-0.5" aria-hidden="true">
+            <span class="w-1 h-1 rounded-full bg-[#1A1A1A]"></span>
+            <span class="w-1 h-1 rounded-full bg-[#1A1A1A]/75"></span>
+            <span class="w-1 h-1 rounded-full bg-[#1A1A1A]/50"></span>
+            <span class="w-1 h-1 rounded-full bg-[#1A1A1A]/30"></span>
+          </div>
+        </div>
+      </footer>
+
+      <!-- SETTINGS MODAL -->
+      <div
+        id="settingsModal"
+        class="modal-backdrop absolute inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-3 opacity-0 pointer-events-none"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settingsTitle"
+      >
+        <div
+          id="settingsCard"
+          class="modal-card w-full max-w-[390px] bg-[#EAEAEA] rounded-3xl p-5 shadow-2xl border border-white/70 transform translate-y-6 opacity-0"
+        >
+          <div class="flex items-center justify-between mb-4">
+            <h2 id="settingsTitle" class="font-condensed uppercase tracking-[0.18em] text-base font-bold text-[#1A1A1A]">
+              Settings
+            </h2>
+            <button
+              id="closeSettingsBtn"
+              type="button"
+              class="w-8 h-8 rounded-full bg-black/5 hover:bg-black/10 flex items-center justify-center text-[#1A1A1A] transition-colors cursor-pointer"
+              aria-label="Close settings"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                <path d="M18 6L6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Units Toggle -->
+          <div class="mb-4">
+            <label class="block text-[10px] uppercase tracking-[0.18em] text-[#6E6E6E] font-semibold mb-2">
+              Temperature Unit
+            </label>
+            <div class="grid grid-cols-2 gap-1.5 bg-[#DFDFDF] p-1 rounded-xl">
+              <button
+                id="unitC"
+                type="button"
+                class="py-2 rounded-lg text-xs font-bold tracking-wider transition-all cursor-pointer bg-[#1A1A1A] text-white shadow-sm"
+              >
+                °C CELSIUS
+              </button>
+              <button
+                id="unitF"
+                type="button"
+                class="py-2 rounded-lg text-xs font-bold tracking-wider transition-all cursor-pointer text-[#1A1A1A]"
+              >
+                °F FAHRENHEIT
+              </button>
+            </div>
+          </div>
+
+          <!-- City Search -->
+          <div class="mb-4">
+            <label for="citySearchInput" class="block text-[10px] uppercase tracking-[0.18em] text-[#6E6E6E] font-semibold mb-2">
+              Search City
+            </label>
+            <div class="flex gap-1.5">
+              <input
+                id="citySearchInput"
+                type="text"
+                placeholder="e.g. Tokyo, London, Reykjavik"
+                class="flex-1 bg-white/80 border border-black/10 rounded-xl px-3 py-2 text-sm text-[#1A1A1A] placeholder-[#8E8E8E] focus:outline-none focus:ring-2 focus:ring-[#FF1F1F]/50"
+              />
+              <button
+                id="citySearchBtn"
+                type="button"
+                class="px-3.5 py-2 rounded-xl bg-[#1A1A1A] text-white text-xs font-semibold uppercase tracking-wider hover:bg-[#333] transition-colors cursor-pointer"
+              >
+                Go
+              </button>
+            </div>
+            <p id="searchStatus" class="text-[11px] text-[#6E6E6E] mt-1.5 min-h-[16px]"></p>
+            <div id="searchResults" class="flex flex-col gap-1 max-h-28 overflow-y-auto no-scrollbar"></div>
+          </div>
+
+          <!-- Quick Presets -->
+          <div class="mb-4">
+            <label class="block text-[10px] uppercase tracking-[0.18em] text-[#6E6E6E] font-semibold mb-2">
+              Quick Cities
+            </label>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" data-city="Lisbon" data-lat="38.7223" data-lon="-9.1393" class="preset-city-btn px-2.5 py-1.5 rounded-lg bg-white/75 hover:bg-white border border-black/10 text-[11px] font-semibold text-[#1A1A1A] transition-colors cursor-pointer">Lisbon</button>
+              <button type="button" data-city="Tokyo" data-lat="35.6762" data-lon="139.6503" class="preset-city-btn px-2.5 py-1.5 rounded-lg bg-white/75 hover:bg-white border border-black/10 text-[11px] font-semibold text-[#1A1A1A] transition-colors cursor-pointer">Tokyo</button>
+              <button type="button" data-city="London" data-lat="51.5074" data-lon="-0.1278" class="preset-city-btn px-2.5 py-1.5 rounded-lg bg-white/75 hover:bg-white border border-black/10 text-[11px] font-semibold text-[#1A1A1A] transition-colors cursor-pointer">London</button>
+              <button type="button" data-city="New York" data-lat="40.7128" data-lon="-74.0060" class="preset-city-btn px-2.5 py-1.5 rounded-lg bg-white/75 hover:bg-white border border-black/10 text-[11px] font-semibold text-[#1A1A1A] transition-colors cursor-pointer">New York</button>
+              <button type="button" data-city="Reykjavik" data-lat="64.1466" data-lon="-21.9426" class="preset-city-btn px-2.5 py-1.5 rounded-lg bg-white/75 hover:bg-white border border-black/10 text-[11px] font-semibold text-[#1A1A1A] transition-colors cursor-pointer">Reykjavik</button>
+            </div>
+          </div>
+
+          <!-- Condition Previewer -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <label class="block text-[10px] uppercase tracking-[0.18em] text-[#6E6E6E] font-semibold">
+                Preview 3D Weather States
+              </label>
+              <button id="resetLiveBtn" type="button" class="text-[10px] uppercase tracking-wider font-semibold text-[#FF1F1F] hover:underline cursor-pointer h

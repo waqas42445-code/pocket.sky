@@ -500,4 +500,575 @@
               <label class="block text-[10px] uppercase tracking-[0.18em] text-[#6E6E6E] font-semibold">
                 Preview 3D Weather States
               </label>
-              <button id="resetLiveBtn" type="button" class="text-[10px] uppercase tracking-wider font-semibold text-[#FF1F1F] hover:underline cursor-pointer h
+              <button id="resetLiveBtn" type="button" class="text-[10px] uppercase tracking-wider font-semibold text-[#FF1F1F] hover:underline cursor-pointer hidden">
+                Reset Live
+              </button>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button type="button" data-preview="partly_cloudy" class="preview-cond-btn py-1.5 px-2 rounded-lg bg-white/75 hover:bg-white border border-black/10 text-[11px] font-semibold text-[#1A1A1A] cursor-pointer">Partly Cloudy</button>
+              <button type="button" data-preview="clear" class="preview-cond-btn py-1.5 px-2 rounded-lg bg-white/75 hover:bg-white border border-black/10 text-[11px] font-semibold text-[#1A1A1A] cursor-pointer">Clear</button>
+              <button type="button" data-preview="rain" class="preview-cond-btn py-1.5 px-2 rounded-lg bg-white/75 hover:bg-white border border-black/10 text-[11px] font-semibold text-[#1A1A1A] cursor-pointer">Rain</button>
+              <button type="button" data-preview="cloudy" class="preview-cond-btn py-1.5 px-2 rounded-lg bg-white/75 hover:bg-white border border-black/10 text-[11px] font-semibold text-[#1A1A1A] cursor-pointer">Cloudy</button>
+              <button type="button" data-preview="storm" class="preview-cond-btn py-1.5 px-2 rounded-lg bg-white/75 hover:bg-white border border-black/10 text-[11px] font-semibold text-[#1A1A1A] cursor-pointer">Thunderstorm</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    /**
+     * Application State with immediate Lisbon fallback data
+     * matching the Swiss brutalist editorial visual aesthetic.
+     */
+    const FALLBACK_DATA = {
+      city: 'LISBON',
+      lat: 38.7223,
+      lon: -9.1393,
+      currentTempC: 19,
+      currentCondition: 'partly_cloudy',
+      currentLabel: 'Partly Cloudy',
+      forecast: [
+        { day: 'TODAY', highC: 23, lowC: 15, condition: 'rain', label: 'Rainy' },
+        { day: 'WED',   highC: 20, lowC: 13, condition: 'rain', label: 'Light Rain' },
+        { day: 'THU',   highC: 20, lowC: 12, condition: 'partly_cloudy', label: 'Partly Cloudy' },
+        { day: 'FRI',   highC: 20, lowC: 13, condition: 'rain', label: 'Showers' },
+        { day: 'SAT',   highC: 22, lowC: 13, condition: 'clear', label: 'Clear Sky' },
+        { day: 'SUN',   highC: 21, lowC: 13, condition: 'cloudy', label: 'Cloudy' },
+        { day: 'MON',   highC: 21, lowC: 14, condition: 'storm', label: 'Thunderstorm' },
+        { day: 'TUE',   highC: 21, lowC: 14, condition: 'cloudy', label: 'Overcast' }
+      ]
+    };
+
+    const state = {
+      city: FALLBACK_DATA.city,
+      unit: 'C', // 'C' | 'F'
+      currentTempC: FALLBACK_DATA.currentTempC,
+      currentCondition: FALLBACK_DATA.currentCondition,
+      currentLabel: FALLBACK_DATA.currentLabel,
+      forecast: JSON.parse(JSON.stringify(FALLBACK_DATA.forecast)),
+      selectedDayIndex: null, // null = showing live current
+      previewOverride: null   // null | 'partly_cloudy' | 'clear' | 'rain' | 'cloudy' | 'storm'
+    };
+
+    /**
+     * Converts Celsius to Fahrenheit if needed.
+     */
+    function formatTemp(tempC) {
+      if (state.unit === 'F') {
+        return Math.round((tempC * 9) / 5 + 32);
+      }
+      return Math.round(tempC);
+    }
+
+    /**
+     * Maps Open-Meteo WMO weather codes to our 5 tactile 3D condition types.
+     */
+    function mapWmoCode(code) {
+      if (code === 0 || code === 1) return { condition: 'clear', label: 'Clear Sky' };
+      if (code === 2) return { condition: 'partly_cloudy', label: 'Partly Cloudy' };
+      if (code === 3 || code === 45 || code === 48) return { condition: 'cloudy', label: 'Cloudy' };
+      if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || (code >= 71 && code <= 77)) {
+        return { condition: 'rain', label: 'Rainy' };
+      }
+      if (code >= 95) return { condition: 'storm', label: 'Thunderstorm' };
+      return { condition: 'partly_cloudy', label: 'Partly Cloudy' };
+    }
+
+    /**
+     * Generates the stylized 3D SVG hero weather composition.
+     */
+    function getHeroSvg(condition) {
+      const commonDefs = `
+        <defs>
+          <radialGradient id="sunRed3D" cx="38%" cy="32%" r="68%">
+            <stop offset="0%" stop-color="#FF4747" />
+            <stop offset="45%" stop-color="#FF1F1F" />
+            <stop offset="88%" stop-color="#E10C0C" />
+            <stop offset="100%" stop-color="#C80808" />
+          </radialGradient>
+
+          <radialGradient id="cloudBlack3D" cx="36%" cy="28%" r="72%">
+            <stop offset="0%" stop-color="#3E3E3E" />
+            <stop offset="42%" stop-color="#222222" />
+            <stop offset="85%" stop-color="#141414" />
+            <stop offset="100%" stop-color="#0D0D0D" />
+          </radialGradient>
+
+          <radialGradient id="cloudEdgeRed" cx="55%" cy="30%" r="65%">
+            <stop offset="0%" stop-color="#FF2929" stop-opacity="0.72" />
+            <stop offset="38%" stop-color="#2B2B2B" />
+            <stop offset="100%" stop-color="#131313" />
+          </radialGradient>
+
+          <filter id="heroSoftShadow" x="-30%" y="-25%" width="160%" height="160%">
+            <feDropShadow dx="4" dy="14" stdDeviation="9" flood-color="#000000" flood-opacity="0.18" />
+          </filter>
+
+          <filter id="sunHalo" x="-40%" y="-40%" width="180%" height="180%">
+            <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#FF1F1F" flood-opacity="0.22" />
+          </filter>
+
+          <filter id="matteNoise" x="0%" y="0%" width="100%" height="100%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.92" numOctaves="2" result="n" />
+            <feColorMatrix type="matrix" values="
+              1 0 0 0 0
+              0 1 0 0 0
+              0 0 1 0 0
+              0 0 0 0.12 0" in="n" result="na" />
+            <feComposite in="na" in2="SourceGraphic" operator="atop" />
+          </filter>
+        </defs>
+      `;
+
+      if (condition === 'clear') {
+        return `
+          <svg viewBox="0 0 320 210" class="w-full h-full max-w-[300px] overflow-visible" aria-hidden="true">
+            ${commonDefs}
+            <g class="anim-sun" filter="url(#sunHalo)">
+              <circle cx="160" cy="105" r="78" fill="url(#sunRed3D)" />
+              <!-- Subtle tactile horizontal slits across the red sphere -->
+              <path d="M98 76 C125 69, 152 69, 174 73" stroke="#5A0A0A" stroke-width="3.2" stroke-linecap="round" opacity="0.48" fill="none"/>
+              <path d="M108 112 C138 106, 170 107, 198 112" stroke="#5A0A0A" stroke-width="2.8" stroke-linecap="round" opacity="0.38" fill="none"/>
+              <path d="M126 144 C150 140, 178 140, 198 144" stroke="#5A0A0A" stroke-width="2.2" stroke-linecap="round" opacity="0.28" fill="none"/>
+            </g>
+          </svg>
+        `;
+      }
+
+      if (condition === 'rain') {
+        return `
+          <svg viewBox="0 0 320 210" class="w-full h-full max-w-[310px] overflow-visible" aria-hidden="true">
+            ${commonDefs}
+            <!-- Rain drops beneath the cloud -->
+            <g stroke="#2B84C6" stroke-width="4" stroke-linecap="round">
+              <line x1="115" y1="138" x2="108" y2="160" class="anim-rain-1" />
+              <line x1="145" y1="142" x2="138" y2="164" class="anim-rain-2" />
+              <line x1="175" y1="138" x2="168" y2="160" class="anim-rain-3" />
+              <line x1="205" y1="142" x2="198" y2="164" class="anim-rain-4" />
+            </g>
+            <!-- Soft background shadow on matte wall -->
+            <ellipse cx="164" cy="146" rx="74" ry="18" fill="#000000" opacity="0.09" />
+            <!-- Chunky matte black 3D cloud -->
+            <g class="anim-cloud-l" filter="url(#heroSoftShadow)">
+              <circle cx="110" cy="108" r="34" fill="url(#cloudBlack3D)" />
+              <circle cx="150" cy="84" r="44" fill="url(#cloudBlack3D)" />
+              <circle cx="195" cy="96" r="38" fill="url(#cloudBlack3D)" />
+              <circle cx="222" cy="115" r="24" fill="url(#cloudBlack3D)" />
+              <rect x="108" y="96" width="110" height="46" rx="22" fill="url(#cloudBlack3D)" />
+            </g>
+          </svg>
+        `;
+      }
+
+      if (condition === 'cloudy') {
+        return `
+          <svg viewBox="0 0 320 210" class="w-full h-full max-w-[310px] overflow-visible" aria-hidden="true">
+            ${commonDefs}
+            <ellipse cx="164" cy="152" rx="82" ry="18" fill="#000000" opacity="0.09" />
+            <!-- Rear lighter charcoal sphere cluster -->
+            <g class="anim-cloud-r" opacity="0.92">
+              <circle cx="194" cy="82" r="36" fill="#3B3B3B" />
+              <circle cx="226" cy="98" r="24" fill="#323232" />
+            </g>
+            <!-- Front chunky black cloud cluster -->
+            <g class="anim-cloud-l" filter="url(#heroSoftShadow)">
+              <circle cx="102" cy="116" r="32" fill="url(#cloudBlack3D)" />
+              <circle cx="144" cy="90" r="44" fill="url(#cloudBlack3D)" />
+              <circle cx="190" cy="108" r="38" fill="url(#cloudBlack3D)" />
+              <circle cx="220" cy="122" r="24" fill="url(#cloudBlack3D)" />
+              <rect x="100" y="102" width="118" height="46" rx="22" fill="url(#cloudBlack3D)" />
+            </g>
+          </svg>
+        `;
+      }
+
+      if (condition === 'storm') {
+        return `
+          <svg viewBox="0 0 320 210" class="w-full h-full max-w-[310px] overflow-visible" aria-hidden="true">
+            ${commonDefs}
+            <!-- Subtle red ambient flare behind storm cloud -->
+            <circle cx="160" cy="100" r="56" fill="#FF1F1F" opacity="0.22" class="anim-sun" />
+            <!-- Yellow geometric lightning bolt -->
+            <polygon points="162,126 144,160 160,160 150,188 182,148 164,148 176,126" fill="#FFD600" class="anim-bolt" />
+            <!-- Chunky storm cloud -->
+            <g class="anim-cloud-l" filter="url(#heroSoftShadow)">
+              <circle cx="104" cy="102" r="34" fill="url(#cloudBlack3D)" />
+              <circle cx="148" cy="76" r="44" fill="url(#cloudBlack3D)" />
+              <circle cx="194" cy="92" r="38" fill="url(#cloudBlack3D)" />
+              <circle cx="224" cy="110" r="24" fill="url(#cloudBlack3D)" />
+              <rect x="102" y="92" width="118" height="44" rx="22" fill="url(#cloudBlack3D)" />
+            </g>
+          </svg>
+        `;
+      }
+
+      // Default: PARTLY CLOUDY (Matches reference image)
+      return `
+        <svg viewBox="0 0 320 215" class="w-full h-full max-w-[320px] overflow-visible" aria-hidden="true">
+          ${commonDefs}
+          <!-- Soft cast shadow blobs projected onto the off-white surface -->
+          <g fill="#000000" opacity="0.16">
+            <ellipse cx="104" cy="166" rx="28" ry="15" />
+            <ellipse cx="206" cy="158" rx="34" ry="18" />
+          </g>
+
+          <!-- Giant matte neon-red sun sphere -->
+          <g class="anim-sun" filter="url(#sunHalo)">
+            <circle cx="160" cy="94" r="76" fill="url(#sunRed3D)" />
+            <!-- Horizontal tactile slit notches across the red sun -->
+            <path d="M98 49 C122 41, 145 41, 162 43" stroke="#5E0808" stroke-width="3" stroke-linecap="round" opacity="0.65" fill="none"/>
+            <path d="M92 84 C118 77, 144 76, 162 80" stroke="#5E0808" stroke-width="3.2" stroke-linecap="round" opacity="0.6" fill="none"/>
+            <path d="M188 73 L196 76 M215 92 L222 88" stroke="#8E0E0E" stroke-width="2.5" stroke-linecap="round" opacity="0.5"/>
+          </g>
+
+          <!-- Left floating chunky matte black cloud cluster -->
+          <g class="anim-cloud-l" filter="url(#heroSoftShadow)">
+            <circle cx="76" cy="108" r="21" fill="url(#cloudBlack3D)" />
+            <circle cx="62" cy="121" r="14" fill="url(#cloudBlack3D)" opacity="0.88" />
+            <circle cx="106" cy="126" r="30" fill="url(#cloudBlack3D)" />
+            <circle cx="68" cy="155" r="17" fill="url(#cloudEdgeRed)" />
+          </g>
+
+          <!-- Central foreground dark sculptural cloud beads -->
+          <g filter="url(#heroSoftShadow)">
+            <circle cx="144" cy="134" r="26" fill="url(#cloudBlack3D)" />
+            <circle cx="188" cy="134" r="28" fill="url(#cloudBlack3D)" />
+            <!-- Horizontal slit crease line overlapping the cloud -->
+            <path d="M154 121 C182 117, 212 121, 244 134" stroke="#101010" stroke-width="2.5" stroke-linecap="round" opacity="0.8" fill="none"/>
+          </g>
+
+          <!-- Right floating matte black satellite spheres with red rim light -->
+          <g class="anim-cloud-r" filter="url(#heroSoftShadow)">
+            <circle cx="258" cy="112" r="16" fill="url(#cloudEdgeRed)" />
+            <circle cx="251" cy="144" r="13" fill="url(#cloudBlack3D)" />
+          </g>
+        </svg>
+      `;
+    }
+
+    /**
+     * Generates minimalist flat/semi-3D weather icons for the 8-day forecast row.
+     * Uses only charcoal black (#1A1A1A), red (#FF1F1F), blue (#2B84C6), and yellow (#FFD600).
+     */
+    function getMiniIcon(condition) {
+      if (condition === 'clear') {
+        return `
+          <svg width="26" height="22" viewBox="0 0 28 24" aria-hidden="true">
+            <circle cx="15" cy="12" r="7.5" fill="#FF1F1F" />
+            <rect x="6" y="10" width="9" height="4" rx="2" fill="#1A1A1A" />
+          </svg>
+        `;
+      }
+      if (condition === 'partly_cloudy') {
+        return `
+          <svg width="26" height="22" viewBox="0 0 28 24" aria-hidden="true">
+            <circle cx="18" cy="9" r="5" fill="#FF1F1F" />
+            <path d="M7 16.5H19.5C21.4 16.5 23 15 23 13C23 11.2 21.7 9.7 20 9.5C19.2 7.5 17.3 6 15 6C12.3 6 10.1 8 9.8 10.6C8.1 10.9 6.8 12.3 6.8 14C6.8 15.4 7.8 16.5 9.2 16.5Z" fill="#1A1A1A" />
+          </svg>
+        `;
+      }
+      if (condition === 'rain') {
+        return `
+          <svg width="26" height="22" viewBox="0 0 28 24" aria-hidden="true">
+            <path d="M7 13.5H20C21.9 13.5 23.5 12 23.5 10C23.5 8.2 22.2 6.7 20.5 6.5C19.7 4.5 17.8 3 15.5 3C12.8 3 10.6 5 10.3 7.6C8.6 7.9 7.3 9.3 7.3 11C7.3 12.4 8.3 13.5 9.7 13.5Z" fill="#1A1A1A" />
+            <line x1="10" y1="16" x2="8.8" y2="20" stroke="#2B84C6" stroke-width="1.8" stroke-linecap="round" />
+            <line x1="14.5" y1="16" x2="13.3" y2="20" stroke="#2B84C6" stroke-width="1.8" stroke-linecap="round" />
+            <line x1="19" y1="16" x2="17.8" y2="20" stroke="#2B84C6" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+        `;
+      }
+      if (condition === 'storm') {
+        return `
+          <svg width="26" height="22" viewBox="0 0 28 24" aria-hidden="true">
+            <path d="M7 13.5H20C21.9 13.5 23.5 12 23.5 10C23.5 8.2 22.2 6.7 20.5 6.5C19.7 4.5 17.8 3 15.5 3C12.8 3 10.6 5 10.3 7.6C8.6 7.9 7.3 9.3 7.3 11C7.3 12.4 8.3 13.5 9.7 13.5Z" fill="#1A1A1A" />
+            <polygon points="15,13.5 12.5,18 14.8,18 13.6,22 17.6,16.8 15.2,16.8 16.6,13.5" fill="#FFD600" />
+          </svg>
+        `;
+      }
+      // Cloudy default
+      return `
+        <svg width="26" height="22" viewBox="0 0 28 24" aria-hidden="true">
+          <path d="M7 16H20C21.9 16 23.5 14.5 23.5 12.5C23.5 10.7 22.2 9.2 20.5 9C19.7 7 17.8 5.5 15.5 5.5C12.8 5.5 10.6 7.5 10.3 10.1C8.6 10.4 7.3 11.8 7.3 13.5C7.3 14.9 8.3 16 9.7 16Z" fill="#1A1A1A" />
+        </svg>
+      `;
+    }
+
+    /**
+     * Renders the entire UI from the current state.
+     */
+    function render() {
+      // City header
+      document.getElementById('cityHeaderBtn').textContent = state.city.toUpperCase();
+
+      // Determine active display data (preview override > selected forecast day > live current)
+      let displayTempC = state.currentTempC;
+      let displayCondition = state.currentCondition;
+      let displayLabel = state.currentLabel;
+
+      if (state.selectedDayIndex !== null && state.forecast[state.selectedDayIndex]) {
+        const d = state.forecast[state.selectedDayIndex];
+        displayTempC = d.highC;
+        displayCondition = d.condition;
+        displayLabel = `${d.day} · ${d.label}`;
+      }
+
+      if (state.previewOverride) {
+        displayCondition = state.previewOverride;
+        const labels = {
+          partly_cloudy: 'Partly Cloudy',
+          clear: 'Clear Sky',
+          rain: 'Rainy',
+          cloudy: 'Cloudy',
+          storm: 'Thunderstorm'
+        };
+        displayLabel = labels[state.previewOverride] || 'Partly Cloudy';
+      }
+
+      // Show/hide preview badge
+      const previewBadge = document.getElementById('previewBadge');
+      const resetLiveBtn = document.getElementById('resetLiveBtn');
+      if (state.previewOverride || state.selectedDayIndex !== null) {
+        previewBadge.classList.remove('hidden');
+        resetLiveBtn.classList.remove('hidden');
+        previewBadge.textContent = state.previewOverride ? '3D Preview Mode' : 'Forecast Preview';
+      } else {
+        previewBadge.classList.add('hidden');
+        resetLiveBtn.classList.add('hidden');
+      }
+
+      // Render hero graphic
+      document.getElementById('heroGraphic').innerHTML = getHeroSvg(displayCondition);
+
+      // Update giant 3D chiseled SVG temperature numerals
+      const tempVal = String(formatTemp(displayTempC));
+      ['tempClipText', 'tempBackLayer', 'tempMidLayer', 'tempMainLayer', 'tempRidgeLayer'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = tempVal;
+      });
+
+      // Toggle ambient red bounce light based on whether the red sun is visible
+      const redGlowGroup = document.getElementById('tempRedGlowGroup');
+      if (displayCondition === 'clear' || displayCondition === 'partly_cloudy' || displayCondition === 'storm') {
+        redGlowGroup.style.opacity = displayCondition === 'storm' ? '0.45' : '1';
+      } else {
+        redGlowGroup.style.opacity = '0';
+      }
+
+      // Condition label
+      document.getElementById('conditionLabel').textContent = displayLabel;
+
+      // 8-day forecast row
+      const forecastRow = document.getElementById('forecastRow');
+      forecastRow.innerHTML = state.forecast.map((d, idx) => {
+        const isActive = state.selectedDayIndex === idx;
+        return `
+          <button
+            type="button"
+            data-day-index="${idx}"
+            class="forecast-day flex flex-col items-center justify-between ${isActive ? 'active' : ''}"
+            title="Preview ${d.day}"
+          >
+            <span class="text-[9px] font-bold tracking-[0.06em] uppercase text-[#1A1A1A] mb-1">
+              ${d.day}
+            </span>
+            <div class="my-0.5 flex items-center justify-center">
+              ${getMiniIcon(d.condition)}
+            </div>
+            <span class="font-condensed text-[19px] leading-none font-bold text-[#1A1A1A] mt-1">
+              ${formatTemp(d.highC)}
+            </span>
+            <span class="font-condensed text-[15px] leading-none font-normal text-[#8E8E8E] mt-1">
+              ${formatTemp(d.lowC)}
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      // Attach click handlers for each forecast column
+      forecastRow.querySelectorAll('.forecast-day').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-day-index'));
+          state.previewOverride = null;
+          state.selectedDayIndex = state.selectedDayIndex === idx ? null : idx;
+          render();
+        });
+      });
+
+      // Update unit toggle buttons in modal
+      const unitC = document.getElementById('unitC');
+      const unitF = document.getElementById('unitF');
+      if (state.unit === 'C') {
+        unitC.className = 'py-2 rounded-lg text-xs font-bold tracking-wider transition-all cursor-pointer bg-[#1A1A1A] text-white shadow-sm';
+        unitF.className = 'py-2 rounded-lg text-xs font-bold tracking-wider transition-all cursor-pointer text-[#1A1A1A]';
+      } else {
+        unitF.className = 'py-2 rounded-lg text-xs font-bold tracking-wider transition-all cursor-pointer bg-[#1A1A1A] text-white shadow-sm';
+        unitC.className = 'py-2 rounded-lg text-xs font-bold tracking-wider transition-all cursor-pointer text-[#1A1A1A]';
+      }
+    }
+
+    /**
+     * Fetches live weather data from Open-Meteo (free, no API key required).
+     */
+    async function fetchWeather(cityName, lat, lon) {
+      const statusEl = document.getElementById('searchStatus');
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=8`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('Network error');
+        const data = await res.json();
+
+        const currentInfo = mapWmoCode(data.current.weather_code);
+        const dayNames = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+
+        state.city = cityName;
+        state.currentTempC = Math.round(data.current.temperature_2m);
+        state.currentCondition = currentInfo.condition;
+        state.currentLabel = currentInfo.label;
+        state.selectedDayIndex = null;
+        state.previewOverride = null;
+
+        state.forecast = data.daily.time.slice(0, 8).map((isoDate, i) => {
+          const dt = new Date(isoDate + 'T12:00:00');
+          const dayLabel = i === 0 ? 'TODAY' : dayNames[dt.getDay()];
+          const info = mapWmoCode(data.daily.weather_code[i]);
+          return {
+            day: dayLabel,
+            highC: Math.round(data.daily.temperature_2m_max[i]),
+            lowC: Math.round(data.daily.temperature_2m_min[i]),
+            condition: info.condition,
+            label: info.label
+          };
+        });
+
+        render();
+        if (statusEl) statusEl.textContent = `Updated live weather for ${cityName}.`;
+      } catch (err) {
+        if (statusEl) statusEl.textContent = 'Using offline display data (API unavailable).';
+      }
+    }
+
+    /**
+     * Searches cities using Open-Meteo Geocoding API.
+     */
+    async function searchCity(query) {
+      const statusEl = document.getElementById('searchStatus');
+      const resultsEl = document.getElementById('searchResults');
+      if (!query.trim()) return;
+
+      statusEl.textContent = 'Searching...';
+      resultsEl.innerHTML = '';
+
+      try {
+        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=5&language=en&format=json`);
+        if (!res.ok) throw new Error('Search failed');
+        const data = await res.json();
+
+        if (!data.results || data.results.length === 0) {
+          statusEl.textContent = 'No cities found.';
+          return;
+        }
+
+        statusEl.textContent = 'Select a location:';
+        resultsEl.innerHTML = data.results.map((r) => `
+          <button
+            type="button"
+            class="text-left px-3 py-2 rounded-lg bg-white/80 hover:bg-white border border-black/10 text-xs font-medium text-[#1A1A1A] transition-colors cursor-pointer"
+            data-name="${r.name}"
+            data-lat="${r.latitude}"
+            data-lon="${r.longitude}"
+          >
+            <strong>${r.name}</strong>${r.admin1 ? `, ${r.admin1}` : ''} <span class="text-[#8E8E8E]">(${r.country_code || ''})</span>
+          </button>
+        `).join('');
+
+        resultsEl.querySelectorAll('button').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const name = btn.getAttribute('data-name');
+            const lat = Number(btn.getAttribute('data-lat'));
+            const lon = Number(btn.getAttribute('data-lon'));
+            fetchWeather(name, lat, lon);
+            closeModal();
+          });
+        });
+      } catch (err) {
+        statusEl.textContent = 'Could not reach geocoding service.';
+      }
+    }
+
+    /**
+     * Modal open / close helpers
+     */
+    const settingsModal = document.getElementById('settingsModal');
+    const settingsCard = document.getElementById('settingsCard');
+
+    function openModal() {
+      settingsModal.classList.remove('opacity-0', 'pointer-events-none');
+      settingsCard.classList.remove('translate-y-6', 'opacity-0');
+    }
+
+    function closeModal() {
+      settingsModal.classList.add('opacity-0', 'pointer-events-none');
+      settingsCard.classList.add('translate-y-6', 'opacity-0');
+    }
+
+    // Event bindings
+    document.getElementById('openSettingsBtn').addEventListener('click', openModal);
+    document.getElementById('cityHeaderBtn').addEventListener('click', openModal);
+    document.getElementById('closeSettingsBtn').addEventListener('click', closeModal);
+
+    settingsModal.addEventListener('click', (e) => {
+      if (e.target === settingsModal) closeModal();
+    });
+
+    document.getElementById('unitC').addEventListener('click', () => {
+      state.unit = 'C';
+      render();
+    });
+
+    document.getElementById('unitF').addEventListener('click', () => {
+      state.unit = 'F';
+      render();
+    });
+
+    document.getElementById('citySearchBtn').addEventListener('click', () => {
+      searchCity(document.getElementById('citySearchInput').value);
+    });
+
+    document.getElementById('citySearchInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') searchCity(e.target.value);
+    });
+
+    document.querySelectorAll('.preset-city-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        fetchWeather(
+          btn.getAttribute('data-city'),
+          Number(btn.getAttribute('data-lat')),
+          Number(btn.getAttribute('data-lon'))
+        );
+        closeModal();
+      });
+    });
+
+    document.querySelectorAll('.preview-cond-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.previewOverride = btn.getAttribute('data-preview');
+        render();
+        closeModal();
+      });
+    });
+
+    document.getElementById('resetLiveBtn').addEventListener('click', () => {
+      state.previewOverride = null;
+      state.selectedDayIndex = null;
+      render();
+      closeModal();
+    });
+
+    // Initial render immediately using Lisbon fallback data, then silently hydrate live data
+    render();
+    fetchWeather(FALLBACK_DATA.city, FALLBACK_DATA.lat, FALLBACK_DATA.lon);
+  </script>
+</body>
+</html>
